@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="th">
+
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<title>Cloudflare Workers Lab</title>
+	<script src="https://cdn.tailwindcss.com"></script>
+	<style>
+		body {
+			background-color: #ffffff;
+			color: #000000;
+			font-family: 'Inter', sans-serif;
+		}
+
+		body.dark {
+			background-color: #000000;
+			color: #ffffff;
+		}
+
+		.card {
+			border: 1px solid #e2e8f0;
+			transition: all 0.2s;
+		}
+
+		body.dark .card {
+			border-color: #333;
+			background-color: #0a0a0a;
+		}
+
+		.code-block {
+			background-color: #282c34;
+			color: #abb2bf;
+			padding: 1.5rem;
+			border-radius: 0.5rem;
+			overflow-x: auto;
+			font-family: monospace;
+		}
+
+		.orange-text {
+			color: #f6821f;
+		}
+
+		/* Cloudflare Orange */
+	</style>
+</head>
+
+<body class="transition-colors duration-200">
+	<nav class="p-4 border-b flex justify-between items-center sticky top-0 bg-inherit z-10">
+		<h1 class="text-xl font-bold">Cloudflare <span class="orange-text">Workers</span></h1>
+		<div class="space-x-2">
+			<button onclick="toggleLang()" id="langBtn" class="px-3 py-1 border border-current rounded">EN</button>
+			<button onclick="toggleTheme()" class="px-3 py-1 bg-orange-500 text-white rounded">Theme</button>
+		</div>
+	</nav>
+
+	<main class="max-w-5xl mx-auto p-6">
+		<section id="home">
+			<h2 id="mainTitle" class="text-4xl font-extrabold mb-4"></h2>
+			<p id="mainDesc" class="mb-10 text-lg opacity-80 leading-relaxed"></p>
+			<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6" id="usecaseGrid"></div>
+		</section>
+
+		<section id="detail" class="hidden">
+			<button onclick="showHome()" class="mb-6 text-orange-500 font-bold hover:underline flex items-center">
+				<span id="backTxt"></span>
+			</button>
+			<div id="detailContent" class="space-y-8"></div>
+		</section>
+	</main>
+
+	<script>
+		let currentLang = 'th';
+		const content = {
+			th: {
+				mainTitle: "Cloudflare Workers คืออะไร?",
+				mainDesc: "ประมวลผล JavaScript/TypeScript ที่ Edge Network กว่า 300 เมืองทั่วโลก เพื่อความเร็วสูงสุดและไม่ต้องดูแล Server",
+				backTxt: "← กลับสู่หน้าหลัก",
+				usecases: [
+					{
+						id: 1, title: "Security Headers Injection", concept: "เพิ่ม Security Headers ให้กับทุก Response เพื่อป้องกันช่องโหว่พื้นฐาน",
+						code: `export default {\n  async fetch(request) {\n    const response = await fetch(request);\n    const newHeaders = new Headers(response.headers);\n    \n    newHeaders.set("X-Frame-Options", "DENY");\n    newHeaders.set("X-Content-Type-Options", "nosniff");\n    \n    return new Response(response.body, {\n      ...response,\n      headers: newHeaders\n    });\n  }\n};`,
+						steps: ["1. สร้าง Worker ใหม่", "2. คัดลอกโค้ดไปวาง", "3. Deploy", "4. ตรวจสอบ Header ใน Browser Console"]
+					},
+					{
+						id: 2, title: "API Gateway / Transformation", concept: "ดึงข้อมูลจาก API ภายนอกแล้วแก้ไข Format (JSON) ก่อนส่งต่อให้ Frontend",
+						code: `export default {\n  async fetch(request) {\n    const apiResponse = await fetch("https://jsonplaceholder.typicode.com/todos/1");\n    const data = await apiResponse.json();\n\n    const modifiedData = {\n      taskId: data.id,\n      taskName: data.title,\n      status: data.completed ? "Done" : "Pending",\n      source: "Cloudflare-Worker-Gateway"\n    };\n\n    return new Response(JSON.stringify(modifiedData, null, 2), {\n      headers: { "content-type": "application/json" },\n    });\n  },\n};`,
+						steps: ["1. สร้าง Worker", "2. Deploy", "3. วางโค้ด", "4. ทดสอบดู Output JSON จะพบว่า field ถูกเปลี่ยนชื่อและเพิ่มข้อมูลใหม่"]
+					},
+					{
+						id: 3, title: "Geolocation Redirect", concept: "ส่งผู้ใช้ไปยังหน้าภาษาที่ถูกต้องตามประเทศที่เข้าชม",
+						code: `export default {\n  async fetch(request) {\n    const country = request.cf.country;\n    if (country === "TH") {\n      return Response.redirect("https://yoursite.com/th", 301);\n    }\n    return fetch(request);\n  }\n};`,
+						steps: ["1. สร้าง Worker", "2. ผูกกับ Route เว็บหลัก", "3. ทดสอบเข้าผ่าน VPN", "4. ระบบจะ Redirect ตามประเทศทันที"]
+					},
+					{
+						id: 4, title: "Edge Authentication", concept: "ตรวจสอบ API Key หรือ JWT ก่อนส่ง Request ไปหา Server หลัก",
+						code: `export default {\n  async fetch(request) {\n    const auth = request.headers.get("Authorization");\n    if (auth !== "Bearer secret-key") {\n      return new Response("Unauthorized", { status: 401 });\n    }\n    return fetch(request);\n  }\n};`,
+						steps: ["1. สร้าง Worker", "2. กำหนดเงื่อนไขการ Auth", "3. ทดสอบส่ง Request แบบไม่มี Header", "4. ระบบจะบล็อกด้วย HTTP 401"]
+					},
+					{
+						id: 5, title: "Maintenance Mode", concept: "เปิด-ปิด หน้าซ่อมบำรุงผ่าน Worker โดยไม่ต้องแก้โค้ดที่เว็บหลัก",
+						code: `export default {\n  async fetch(request) {\n    const isMaintenance = true;\n    if (isMaintenance) {\n      return new Response("<h1>Under Maintenance</h1>", {\n        headers: { "content-type": "text/html;charset=UTF-8" },\n        status: 503\n      });\n    }\n    return fetch(request);\n  }\n};`,
+						steps: ["1. สร้าง Worker", "2. กำหนดตัวแปรสถานะ", "3. Deploy ทับเว็บหลักชั่วคราว", "4. ผู้ใช้จะเห็นหน้า Maintenance ทันที"]
+					}
+				]
+			},
+			en: {
+				mainTitle: "What is Cloudflare Workers?",
+				mainDesc: "Run serverless code at the Edge for near-zero latency worldwide.",
+				backTxt: "← Back to Home",
+				usecases: [
+					{
+						id: 1, title: "Security Headers Injection", concept: "Inject security headers into every response automatically.",
+						code: `// Code similar to TH version...`,
+						steps: ["1. Create Worker", "2. Paste Code", "3. Deploy", "4. Check Headers in DevTools"]
+					},
+					// (Additional EN contents would go here similarly)
+				]
+			}
+		};
+
+		function render() {
+			const data = content[currentLang];
+			document.getElementById('mainTitle').innerText = data.mainTitle;
+			document.getElementById('mainDesc').innerText = data.mainDesc;
+			document.getElementById('backTxt').innerText = data.backTxt;
+
+			const grid = document.getElementById('usecaseGrid');
+			grid.innerHTML = (currentLang === 'th' ? data.usecases : content['th'].usecases).map((uc, i) => `
+                <div class="card p-6 rounded-xl cursor-pointer hover:shadow-2xl bg-inherit" onclick="showDetail(${i})">
+                    <div class="bg-orange-500 text-white w-8 h-8 rounded-full flex items-center justify-center mb-4 font-bold">${i + 1}</div>
+                    <h3 class="font-bold text-xl mb-2">${uc.title}</h3>
+                    <p class="opacity-70 text-sm line-clamp-2">${uc.concept}</p>
+                </div>
+            `).join('');
+		}
+
+		function showDetail(index) {
+			const uc = (currentLang === 'th' ? content.th.usecases : content.th.usecases)[index];
+			document.getElementById('home').classList.add('hidden');
+			document.getElementById('detail').classList.remove('hidden');
+
+			document.getElementById('detailContent').innerHTML = `
+                <div class="flex items-center gap-4">
+                    <div class="bg-orange-500 text-white w-10 h-10 rounded-full flex items-center justify-center text-xl font-bold">${uc.id}</div>
+                    <h2 class="text-3xl font-bold">${uc.title}</h2>
+                </div>
+                
+                <p class="italic opacity-80 text-lg"><strong>Concept:</strong> ${uc.concept}</p>
+
+                <div>
+                    <h4 class="font-bold orange-text mb-2">Worker Code:</h4>
+                    <div class="code-block"><pre><code>${uc.code}</code></pre></div>
+                </div>
+
+                <div>
+                    <h4 class="font-bold orange-text mb-2">ขั้นตอนทำ Lab Demo:</h4>
+                    <ul class="space-y-2">
+                        ${uc.steps.map(s => `<li class="flex items-start gap-2"><span>${s}</span></li>`).join('')}
+                    </ul>
+                </div>
+            `;
+			window.scrollTo(0, 0);
+		}
+
+		function showHome() {
+			document.getElementById('home').classList.remove('hidden');
+			document.getElementById('detail').classList.add('hidden');
+		}
+
+		function toggleLang() {
+			currentLang = currentLang === 'th' ? 'en' : 'th';
+			document.getElementById('langBtn').innerText = currentLang === 'th' ? 'EN' : 'TH';
+			render();
+		}
+
+		function toggleTheme() {
+			document.body.classList.toggle('dark');
+		}
+
+		render();
+	</script>
+</body>
+
+</html>
